@@ -234,11 +234,14 @@ class CodexHooks(unittest.TestCase):
         self.assertIn('"earlier"', (self.root / STATE).read_text())
         self.assertTrue((self.root / ".local/ontology/ontology-state.evidence/rule.json").is_file())
 
-    def earlier_evidence(self, code):
-        env = dict(os.environ, ONTOLOGY_STATE=str(self.root / LEGACY_STATE))
+    def verify(self, code, state):
+        env = dict(os.environ, ONTOLOGY_STATE=str(self.root / state))
         subprocess.run([sys.executable, str(PLUGIN / 'skills/ontology-driven-dev/scripts/ontology_verify.py'),
                         '--rule', 'An Order is larger', '--', sys.executable, '-c', f'raise SystemExit({code})'],
                        cwd=self.root, env=env, capture_output=True, text=True)
+
+    def earlier_evidence(self, code):
+        self.verify(code, LEGACY_STATE)
         self.invoke("SessionStart")
         self.assertFalse((self.root / ".codex").exists())
         evidence = self.root / ".local/ontology/ontology-state.evidence"
@@ -258,6 +261,13 @@ class CodexHooks(unittest.TestCase):
 
     def test_moved_failing_evidence_keeps_its_log(self):
         self.assertEqual(self.earlier_evidence(1), 'failed')
+
+    def test_newer_earlier_failure_wins_over_older_current_success(self):
+        # The observer can record evidence at the new path before any hook moves the old folder.
+        self.invoke("SessionStart")
+        self.verify(0, STATE)
+        self.assertEqual(self.earlier_evidence(1), 'failed')
+        self.assertEqual(list((self.root / ".local/ontology").glob("*.earlier-*")), [])
 
     def test_moving_earlier_state_keeps_other_dot_codex_files(self):
         self.write(LEGACY_STATE, '{"mode": "earlier"}\n')

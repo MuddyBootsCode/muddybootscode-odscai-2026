@@ -34,9 +34,20 @@ def _move_earlier_state(folder: Path, destination: Path) -> None:
         old = folder / name
         if old.exists():
             new = destination / name
-            if new.exists():
-                new = destination / f"{name}.earlier-{os.getpid()}"
-            old.rename(new)
+            if old.is_dir() and new.is_dir():
+                # Evidence files are named <time>-<uuid> and the newest record wins,
+                # so merging the folders keeps each rule's latest result.
+                for item in old.iterdir():
+                    if not (new / item.name).exists():
+                        item.rename(new / item.name)
+                if any(old.iterdir()):
+                    old.rename(destination / f"{name}.earlier-{os.getpid()}")
+                else:
+                    old.rmdir()
+            else:
+                if new.exists():
+                    new = destination / f"{name}.earlier-{os.getpid()}"
+                old.rename(new)
             moved = True
             if new.is_dir():
                 _repoint_logs(old, new)
