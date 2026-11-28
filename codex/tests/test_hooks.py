@@ -244,6 +244,9 @@ class CodexHooks(unittest.TestCase):
         self.verify(code, LEGACY_STATE)
         self.invoke("SessionStart")
         self.assertFalse((self.root / ".codex").exists())
+        return self.rule_status()
+
+    def rule_status(self):
         evidence = self.root / ".local/ontology/ontology-state.evidence"
         script = ("import sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; "
                   "from ontology_lib import load_all; from ontology_evidence import statuses; "
@@ -261,6 +264,14 @@ class CodexHooks(unittest.TestCase):
 
     def test_moved_failing_evidence_keeps_its_log(self):
         self.assertEqual(self.earlier_evidence(1), 'failed')
+
+    def test_move_interrupted_before_repointing_is_repaired_later(self):
+        self.verify(0, LEGACY_STATE)
+        (self.root / ".local/ontology").mkdir(parents=True)
+        (self.root / ".codex/ontology-state.evidence").rename(self.root / ".local/ontology/ontology-state.evidence")
+        (self.root / ".codex").rmdir()
+        self.invoke("SessionStart")
+        self.assertEqual(self.rule_status(), 'passed')
 
     def test_newer_earlier_failure_wins_over_older_current_success(self):
         # The observer can record evidence at the new path before any hook moves the old folder.

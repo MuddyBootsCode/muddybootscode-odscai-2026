@@ -49,14 +49,16 @@ def _move_earlier_state(folder: Path, destination: Path) -> None:
                     new = destination / f"{name}.earlier-{os.getpid()}"
                 old.rename(new)
             moved = True
-            if new.is_dir():
-                _repoint_logs(old, new)
     if moved and not any(folder.iterdir()):
         folder.rmdir()
+    # Runs every time, so a move interrupted before this step is repaired by the next hook.
+    _repoint_logs(folder / NAMES[1], destination / NAMES[1])
 
 
 def _repoint_logs(old: Path, new: Path) -> None:
     """Evidence records hold absolute log paths; point the ones from the old folder at the moved logs."""
+    if not new.is_dir():
+        return
     old = old.resolve()
     for path in new.glob("*.json"):
         try:
@@ -66,4 +68,6 @@ def _repoint_logs(old: Path, new: Path) -> None:
             continue  # The checker reports a malformed record itself.
         if log.parent.resolve() == old and (new / log.name).is_file():
             record["output"] = str((new / log.name).resolve())
-            path.write_text(json.dumps(record) + "\n")
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(record) + "\n")
+            temporary.replace(path)
