@@ -6,6 +6,7 @@ has a .codex folder, even an empty one, Codex 0.159 also loads the main checkout
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -37,5 +38,21 @@ def _move_earlier_state(folder: Path, destination: Path) -> None:
                 new = destination / f"{name}.earlier-{os.getpid()}"
             old.rename(new)
             moved = True
+            if new.is_dir():
+                _repoint_logs(old, new)
     if moved and not any(folder.iterdir()):
         folder.rmdir()
+
+
+def _repoint_logs(old: Path, new: Path) -> None:
+    """Evidence records hold absolute log paths; point the ones from the old folder at the moved logs."""
+    old = old.resolve()
+    for path in new.glob("*.json"):
+        try:
+            record = json.loads(path.read_text())
+            log = Path(record["output"])
+        except (OSError, ValueError, TypeError, KeyError):
+            continue  # The checker reports a malformed record itself.
+        if log.parent.resolve() == old and (new / log.name).is_file():
+            record["output"] = str((new / log.name).resolve())
+            path.write_text(json.dumps(record) + "\n")

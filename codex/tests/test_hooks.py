@@ -234,6 +234,31 @@ class CodexHooks(unittest.TestCase):
         self.assertIn('"earlier"', (self.root / STATE).read_text())
         self.assertTrue((self.root / ".local/ontology/ontology-state.evidence/rule.json").is_file())
 
+    def earlier_evidence(self, code):
+        env = dict(os.environ, ONTOLOGY_STATE=str(self.root / LEGACY_STATE))
+        subprocess.run([sys.executable, str(PLUGIN / 'skills/ontology-driven-dev/scripts/ontology_verify.py'),
+                        '--rule', 'An Order is larger', '--', sys.executable, '-c', f'raise SystemExit({code})'],
+                       cwd=self.root, env=env, capture_output=True, text=True)
+        self.invoke("SessionStart")
+        self.assertFalse((self.root / ".codex").exists())
+        evidence = self.root / ".local/ontology/ontology-state.evidence"
+        script = ("import sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; "
+                  "from ontology_lib import load_all; from ontology_evidence import statuses; "
+                  "import json; root = Path(sys.argv[2]); print(json.dumps(statuses(root, load_all(root))))")
+        out = subprocess.run([sys.executable, '-c', script, str(PLUGIN / 'skills/ontology-driven-dev/scripts'), str(self.root)],
+                             env=dict(os.environ, ONTOLOGY_STATE=str(self.root / STATE)),
+                             capture_output=True, text=True, check=True).stdout
+        [rule] = [r for r in json.loads(out) if r['rule'].startswith('An Order is larger')]
+        self.assertEqual(Path(rule['output']).parent.resolve(), evidence.resolve())
+        self.assertTrue(Path(rule['output']).is_file())
+        return rule['status']
+
+    def test_moved_passing_evidence_still_passes(self):
+        self.assertEqual(self.earlier_evidence(0), 'passed')
+
+    def test_moved_failing_evidence_keeps_its_log(self):
+        self.assertEqual(self.earlier_evidence(1), 'failed')
+
     def test_moving_earlier_state_keeps_other_dot_codex_files(self):
         self.write(LEGACY_STATE, '{"mode": "earlier"}\n')
         self.write(".codex/hooks.json", '{"hooks": {}}')
