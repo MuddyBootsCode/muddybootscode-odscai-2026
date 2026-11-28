@@ -7,7 +7,14 @@ says what should happen so you know when to move on.
 
 ```
 Set up the ontology for this repo with the ontology-driven-dev skill. Read the
-schema and code first, then interview me, asking your questions one at a time.
+schema and code first, then interview me in exactly three questions, one at a
+time:
+1. Who uses this, what question do they answer, and what is out of scope?
+2. What one grain, chain or ordering does everything depend on? Read back the
+   rules you found in the code with it.
+3. Which words mean something specific here, and what does a missing row mean?
+Ask nothing else, not follow-ups and not the governed paths. Write anything my
+answers leave open as (inferred) and list it when you finish.
 ```
 
 Expect: Phase 0 reports no ontology directory. Phase 1a drafts
@@ -15,13 +22,14 @@ Expect: Phase 0 reports no ontology directory. Phase 1a drafts
 their keys), `cypher/seed.cypher` and `landtitle/queries.py` (five
 relationships), `landtitle/model.py` (the `declarations:` mapping of `Well`,
 `Ownership` and `TitleEvent` to entities), and the test names (candidate
-invariants), with `(inferred)` on every line it guessed. Then it asks the five
-questions in `INTERVIEW.md`.
+invariants), with `(inferred)` on every line it guessed. Then it asks the three
+questions in `INTERVIEW.md`, one at a time. If it starts a fourth, answer "Use
+your best reading and mark it (inferred)."
 
-When the interview is done it validates and runs `install.sh`. Confirm the
-governed paths from `INTERVIEW.md` if it asks, and check the front matter has
-the `declarations:` and `parity:` blocks from `INTERVIEW.md`: the skill's own
-docs do not mention them, and the `Well → entity Well` card depends on them. One invariant should come out
+When the interview is done it validates and runs `install.sh`. It drafts the
+governed paths without asking. Check the front matter has the `governs:`,
+`declarations:` and `parity:` blocks from `INTERVIEW.md`: the skill's own docs
+do not mention the last two, and the `Well → entity Well` card depends on them. One invariant should come out
 with no gate: "Every Well sits under at least one Lease." Leave it that way;
 it is the closing line of the offline piece. Then:
 
