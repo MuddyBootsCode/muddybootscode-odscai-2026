@@ -273,6 +273,11 @@ class CodexHooks(unittest.TestCase):
         self.invoke("SessionStart")
         self.assertEqual(self.rule_status(), 'passed')
 
+    def test_empty_dot_codex_left_by_an_interrupted_move_is_removed(self):
+        (self.root / ".codex").mkdir()
+        self.invoke("SessionStart")
+        self.assertFalse((self.root / ".codex").exists())
+
     def test_newer_earlier_failure_wins_over_older_current_success(self):
         # The observer can record evidence at the new path before any hook moves the old folder.
         self.invoke("SessionStart")

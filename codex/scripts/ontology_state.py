@@ -29,11 +29,12 @@ def prepare_default_state(root: Path) -> Path:
 
 
 def _move_earlier_state(folder: Path, destination: Path) -> None:
-    moved = False
+    # Another hook or the observer may be moving the same files: a source that
+    # disappears mid-move was taken by that process, not lost.
     for name in NAMES:
         old = folder / name
-        if old.exists():
-            new = destination / name
+        new = destination / name
+        try:
             if old.is_dir() and new.is_dir():
                 # Evidence files are named <time>-<uuid> and the newest record wins,
                 # so merging the folders keeps each rule's latest result.
@@ -44,14 +45,17 @@ def _move_earlier_state(folder: Path, destination: Path) -> None:
                     old.rename(destination / f"{name}.earlier-{os.getpid()}")
                 else:
                     old.rmdir()
-            else:
-                if new.exists():
-                    new = destination / f"{name}.earlier-{os.getpid()}"
-                old.rename(new)
-            moved = True
-    if moved and not any(folder.iterdir()):
-        folder.rmdir()
-    # Runs every time, so a move interrupted before this step is repaired by the next hook.
+            elif old.exists():
+                old.rename(destination / f"{name}.earlier-{os.getpid()}" if new.exists() else new)
+        except FileNotFoundError:
+            pass
+    # Every step below runs on each call, so a move interrupted part way is finished by the next one.
+    # An empty .codex is the condition this module exists to avoid, whoever left it.
+    try:
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+    except OSError:
+        pass
     _repoint_logs(folder / NAMES[1], destination / NAMES[1])
 
 
@@ -68,6 +72,6 @@ def _repoint_logs(old: Path, new: Path) -> None:
             continue  # The checker reports a malformed record itself.
         if log.parent.resolve() == old and (new / log.name).is_file():
             record["output"] = str((new / log.name).resolve())
-            temporary = path.with_suffix(".tmp")
+            temporary = path.with_suffix(f".{os.getpid()}.tmp")
             temporary.write_text(json.dumps(record) + "\n")
             temporary.replace(path)
