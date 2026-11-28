@@ -17,8 +17,10 @@ import webbrowser
 PLUGIN = Path(__file__).resolve().parents[2]
 SCRIPTS = PLUGIN / 'skills/ontology-driven-dev/scripts'
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ontology_lib import load_all
 from ontology_evidence import rule_key, statuses, evidence_dir
+from ontology_state import default_state
 
 
 def configuration(root, onts):
@@ -201,7 +203,7 @@ def main():
     parser.add_argument('--open', action='store_true', help='Open the launch URL in your default browser')
     args = parser.parse_args()
     root = args.root.resolve()
-    os.environ['ONTOLOGY_STATE'] = str(args.state.resolve()) if args.state else os.environ.get('ONTOLOGY_STATE', str(root / '.codex/ontology-state.jsonl'))
+    os.environ['ONTOLOGY_STATE'] = str(args.state.resolve()) if args.state else os.environ.get('ONTOLOGY_STATE', str(default_state(root)))
     server = make_server(root, args.port)
     url = f'http://127.0.0.1:{server.server_port}/#' + server.token
     print(url, flush=True)

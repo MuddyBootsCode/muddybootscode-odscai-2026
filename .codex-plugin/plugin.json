@@ -1,6 +1,6 @@
 {
   "name": "ontology-driven-dev",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Build and query domain ontologies, then check governed changes during the Codex lifecycle.",
   "author": {
     "name": "Michael Porter / Muddy Boots Code"

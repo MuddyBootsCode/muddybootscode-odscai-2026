@@ -57,9 +57,12 @@ checker cannot safely compare their relative paths. Failed Git enumeration is
 also reported instead of treated as a clean diff. Validation warnings remain
 visible even when the validator returns success.
 
-The checker records results in `.codex/ontology-state.jsonl`; an explicit
-`ONTOLOGY_STATE` environment variable can override that path. Treat this as local
-runtime output and exclude it from commits in the target repository.
+The checker records results in `.local/ontology/ontology-state.jsonl`, in a folder
+that ignores itself in Git; an explicit `ONTOLOGY_STATE` environment variable can
+override that path. Treat this as local runtime output. Do not point it into the
+project's `.codex/` folder: in a linked worktree that folder makes Codex load the
+main checkout's `.codex/hooks.json`, and a hook whose script is missing there ends
+the turn with no model request. The hook moves state left there by an earlier version.
 
 Findings name the affected domain entity or rule and the evidence. Ask Codex to
 fix a finding, investigate it, or leave it with an explicit reason. A recorded
@@ -111,7 +114,8 @@ The change checker now records `review` independently from per-rule `verificatio
 A relevant ontology acknowledgment does not mark a test passed. Record an explicit
 acceptance command with the shared `ontology_verify.py --rule 'unique rule text' --
 COMMAND ARGS...` runner. In Codex set `ONTOLOGY_STATE` to the absolute target
-`.codex/ontology-state.jsonl`; ignore it and `.codex/ontology-state.evidence/`.
+`.local/ontology/ontology-state.jsonl`, the path the hooks use. Its folder ignores
+itself once a hook has run; otherwise ignore `.local/ontology/`.
 Evidence includes the command, exit status, output and source fingerprint. Changed
 source or tests invalidate it. CI must run its own acceptance tests; the review
 check's exit status alone does not enforce verification. See the shared
@@ -132,7 +136,7 @@ python3 codex/scripts/ontology_observer.py --root /absolute/path/to/project --op
 It opens a token-bearing loopback launch link and refreshes every three seconds.
 Keep the process running. Use `--state /absolute/path/to/ontology-state.jsonl` when
 hooks or manual checks use a custom state path. The default is the target project's
-`.codex/ontology-state.jsonl`. Ignore the state file and its `.evidence/` sibling.
+`.local/ontology/ontology-state.jsonl`.
 
 Cards distinguish **Passed**, **Failed**, **Stale**, **Not run**, and **Unable to
 check** (including interrupted runs). Each card shows the rule, its confirmation
