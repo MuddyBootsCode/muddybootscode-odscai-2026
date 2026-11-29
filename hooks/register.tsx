@@ -606,7 +606,7 @@ function checker(dir: string | null): string {
 
 // The exact runner call, every argument quoted for the shell.
 function verifyCommand(v: Verification, dir: string | null): string {
-  return `${dir ? `python3 ${dir}/${RUNNER}` : RUNNER} --rule ${shellQuote(v.rule)} -- ${argv(v.command)}`
+  return `${dir ? `python3 ${dir}/${RUNNER}` : RUNNER} --rule ${shellQuote(v.rule)} --domain ${shellQuote(v.domain)} -- ${argv(v.command)}`
 }
 
 // "Run <command> from the repo root…", or how to get the runner when the repo has none.
@@ -735,6 +735,10 @@ export const register: Register = on => {
     await $.command.register({ name: 'ontology', description: 'Open the ontology gates pane' })
     void $.ui.open({ id: PANE, title: 'Ontology' })
     await refresh($)
+    // Anything may have changed between sessions, outside Claude: a pass recorded before this
+    // session is stale until this session's first end-of-turn check looks again.
+    const list = await read($, records)
+    await update($, editMark, () => lastCheck(list))
     return next(e)
   })
 

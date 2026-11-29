@@ -489,9 +489,13 @@ test('the end-of-turn check carries each rule\'s acceptance evidence: failed is 
       { domain: 'demo', rule: 'Start is before end.', status: 'unavailable', command: ['/missing/command'], exit: null, output: '/repo/.claude/ontology-state.evidence/5.log' },
     ] }
   const logs = { '/repo/.claude/ontology-state.evidence/1.log': 'FAILED tests/test_fit.py::test_order_larger - AssertionError: expected [] to have length 1\n1 failed in 0.1s\n' }
-  engine(on, status, { text: JSON.stringify(rec) + '\n' }, ONTOLOGY, submitted, logs)
+  const file = { text: '' }
+  engine(on, status, file, ONTOLOGY, submitted, logs)
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  // this session's end-of-turn check records the evidence
+  file.text = JSON.stringify(rec) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -521,13 +525,13 @@ test('the end-of-turn check carries each rule\'s acceptance evidence: failed is 
   const fixText = submitted.at(-1) ?? ''
   expect(fixText).toMatch(/An Order is larger than any Item in it\./)
   expect(fixText).toMatch(/AssertionError: expected \[\] to have length 1/)
-  expect(fixText).toMatch(/python3 \.claude\/skills\/ontology-driven-dev\/scripts\/ontology_verify\.py --rule 'An Order is larger than any Item in it\.' -- python3 -m pytest tests\/test_fit\.py -q/)
+  expect(fixText).toMatch(/python3 \.claude\/skills\/ontology-driven-dev\/scripts\/ontology_verify\.py --rule 'An Order is larger than any Item in it\.' --domain demo -- python3 -m pytest tests\/test_fit\.py -q/)
   await $.turn.complete({ reason: 'answer', answer: 'done', durationMs: 1, isAborted: false, turnId: 't1' })
 
   // Verify on a stale row reruns the command it recorded
   const stale = await ui.find({ type: 'Button', text: /Verify An Order has a date/ })
   await $.ui.press({ plugin: 'ontology-observer', key: stale!.key!, requestId: 'ontology', surface: 'desktop' })
-  expect(submitted.at(-1)).toMatch(/python3 \.claude\/skills\/ontology-driven-dev\/scripts\/ontology_verify\.py --rule 'An Order has a date\.' -- python3 -m pytest tests\/test_date\.py -q/)
+  expect(submitted.at(-1)).toMatch(/python3 \.claude\/skills\/ontology-driven-dev\/scripts\/ontology_verify\.py --rule 'An Order has a date\.' --domain demo -- python3 -m pytest tests\/test_date\.py -q/)
   await $.turn.complete({ reason: 'answer', answer: 'done', durationMs: 1, isAborted: false, turnId: 't2' })
 
   // Verify on a never-run rule asks for a command to be chosen, naming the rule and that it has no gate
@@ -537,7 +541,7 @@ test('the end-of-turn check carries each rule\'s acceptance evidence: failed is 
   expect(freshText).toMatch(/A Item's weight is positive\./)
   expect(freshText).toMatch(/no gate/)
   // an apostrophe and backticks in the rule survive the shell: single quotes, the apostrophe spliced in
-  expect(freshText).toContain("ontology_verify.py --rule 'A Item'\\''s `weight` is positive.' -- <command>")
+  expect(freshText).toContain("ontology_verify.py --rule 'A Item'\\''s `weight` is positive.' --domain demo -- <command>")
   // a passed row has nothing to press
   expect(await ui.find({ type: 'Button', text: /Verify Every Item has a price/ })).toBeUndefined()
   await ui.unmount()
@@ -569,8 +573,45 @@ test('verify prompts quote every argument for the shell and name the runner wher
   await $.ui.press({ plugin: 'ontology-observer', key: stale!.key!, requestId: 'ontology', surface: 'desktop' })
   const text = submitted.at(-1) ?? ''
   // the tracked copy wins when it exists; a multiword argument and a $ keep their boundaries and meaning
-  expect(text).toContain("python3 ontology/scripts/ontology_verify.py --rule 'An Order has a date.' -- python3 -c 'assert 1 == 1' --name 'a$b'")
+  expect(text).toContain("python3 ontology/scripts/ontology_verify.py --rule 'An Order has a date.' --domain demo -- python3 -c 'assert 1 == 1' --name 'a$b'")
   await ui.unmount()
+})
+
+test('verify prompts name the rule\'s domain, so the same wording in two domains still selects one rule', async ($, on) => {
+  const status: string[] = []
+  const submitted: string[] = []
+  const rec = { ts: '2026-11-04T12:00:00-0500', mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+    verification: [{ domain: 'billing', rule: 'An Order has a date.', status: 'stale', command: ['pytest', '-q'], exit: 0, output: '/repo/.claude/ontology-state.evidence/3.log' }] }
+  engine(on, status, { text: JSON.stringify(rec) + '\n' }, ONTOLOGY, submitted, {}, '/repo/ontology/scripts')
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const b = await ui.find({ type: 'Button', text: /Verify An Order has a date/ })
+  await $.ui.press({ plugin: 'ontology-observer', key: b!.key!, requestId: 'ontology', surface: 'desktop' })
+  expect(submitted.at(-1)).toContain("--rule 'An Order has a date.' --domain billing -- pytest -q")
+  await ui.unmount()
+})
+
+test('a pass recorded before this session is stale until this session\'s first check', async ($, on) => {
+  const status: string[] = []
+  const passed = (ts: string) => ({ ts, mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+    verification: [{ domain: 'demo', rule: 'Every Item has a price.', status: 'passed', command: ['pytest', '-q'], exit: 0, output: '/repo/.claude/ontology-state.evidence/2.log' }] })
+  // the repo may have changed outside Claude since the last session's check
+  const file = { text: JSON.stringify(passed('2026-11-03T17:00:00-0500')) + '\n' }
+  engine(on, status, file, ONTOLOGY)
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  const before = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await before.find({ type: 'Text', text: /^▲ Every Item has a price/ }))?.text).toMatch(/stale/)
+  expect(await before.find({ type: 'Button', text: /Verify Every Item has a price/ })).toBeDefined()
+  await before.unmount()
+
+  file.text += JSON.stringify(passed('2026-11-04T09:00:00-0500')) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  const after = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await after.find({ type: 'Text', text: /^✓ Every Item has a price/ })).toBeDefined()
+  await after.unmount()
 })
 
 test('without the runner anywhere the prompt says so instead of naming a missing file', async ($, on) => {
