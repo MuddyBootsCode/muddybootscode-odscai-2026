@@ -723,8 +723,13 @@ async function refresh($: EngineInterface): Promise<void> {
   const evidenceDir = `${root}/${EVIDENCE}`
   const kept = new Set<string>()
   try {
-    for (const entry of await $.fs.list(evidenceDir)) {
-      if (entry.kind === 'file' && !entry.isLink) kept.add(`${evidenceDir}/${entry.name}`)
+    // A linked .claude or evidence folder would list files from wherever it points.
+    const realDir = async (parent: string, name: string) =>
+      (await $.fs.list(parent)).some(e => e.name === name && e.kind === 'dir' && !e.isLink)
+    if (await realDir(root, '.claude') && await realDir(`${root}/.claude`, 'ontology-state.evidence')) {
+      for (const entry of await $.fs.list(evidenceDir)) {
+        if (entry.kind === 'file' && !entry.isLink) kept.add(`${evidenceDir}/${entry.name}`)
+      }
     }
   } catch {
     // no evidence folder: no log to show

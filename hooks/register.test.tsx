@@ -85,7 +85,7 @@ const DIFF = '--- ItemRecord\n+++ ItemRecord\n@@ -2,3 +2,4 @@\n   id: string;\n 
 
 const INSTALLED = '/repo/.claude/skills/ontology-driven-dev/scripts'
 
-function engine(on: Parameters<Body>[1], status: string[], file: { text: string | null }, ontology: string | null = null, submitted: string[] = [], logs: Record<string, string> = {}, scripts: string = INSTALLED) {
+function engine(on: Parameters<Body>[1], status: string[], file: { text: string | null }, ontology: string | null = null, submitted: string[] = [], logs: Record<string, string> = {}, scripts: string = INSTALLED, linked: string[] = []) {
   mock.store(on)
   on('prompt.submit', (_, e) => {
     submitted.push(e.text)
@@ -104,6 +104,9 @@ function engine(on: Parameters<Body>[1], status: string[], file: { text: string 
     return { value: file.text !== null }
   })
   on('fs.list', (_, e) => {
+    const folder = (name: string) => ({ name, kind: 'dir', size: 1, mtimeMs: 0, isLink: linked.includes(name) })
+    if (e.path === '/repo') return { value: [folder('.claude'), folder('ontology')] }
+    if (e.path === '/repo/.claude') return { value: [folder('ontology-state.evidence')] }
     if (e.path.endsWith('/.claude/ontology-state.evidence')) {
       // every log the test supplies in that folder; a name with "link" in it is a symlink
       return { value: Object.keys(logs).filter(k => k.startsWith(`${e.path}/`)).map(k => k.slice(e.path.length + 1))
@@ -633,6 +636,24 @@ test('a failed check shows only a log the evidence folder holds, never a path el
   expect(submitted.join('\n')).not.toMatch(/PRIVATE KEY/)
   await ui.unmount()
 })
+
+for (const folder of ['.claude', 'ontology-state.evidence']) {
+  test(`a linked ${folder} folder shows no log, since it lists files from wherever it points`, async ($, on) => {
+    const status: string[] = []
+    const rec = { ts: '2026-11-04T12:00:00-0500', mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+      ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+      verification: [{ domain: 'demo', rule: 'An Order has a date.', status: 'failed', command: ['pytest', '-q'], exit: 1, output: '/repo/.claude/ontology-state.evidence/1.log' }] }
+    const file = { text: '' }
+    engine(on, status, file, ONTOLOGY, [], { '/repo/.claude/ontology-state.evidence/1.log': 'PRIVATE KEY' }, INSTALLED, [folder])
+    await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+    file.text = JSON.stringify(rec) + '\n'
+    await $.classic.Stop({ stop_hook_active: false })
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    expect(await ui.find({ type: 'Text', text: /acceptance check fails/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /PRIVATE KEY/ })).toBeUndefined()
+    await ui.unmount()
+  })
+}
 
 test('a rule in a file named apart from its domain is found in that file', async ($, on) => {
   const status: string[] = []
