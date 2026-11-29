@@ -637,6 +637,50 @@ test('a failed check shows only a log the evidence folder holds, never a path el
   await ui.unmount()
 })
 
+test('leaving one run\'s check card alone does not hide a later run\'s failure', async ($, on) => {
+  const status: string[] = []
+  const check = (ts: string, status: string, n: number) => ({ ts, mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+    verification: [{ domain: 'demo', rule: 'An Order has a date.', status, command: ['pytest', '-q'], exit: status === 'failed' ? 1 : null, output: `/repo/.claude/ontology-state.evidence/${n}.log` }] })
+  const file = { text: '' }
+  engine(on, status, file, ONTOLOGY, [], { '/repo/.claude/ontology-state.evidence/2.log': 'AssertionError: no date' })
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  file.text = JSON.stringify(check('2026-11-04T12:00:00-0500', 'unavailable', 1)) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const leave = await ui.find({ type: 'Button', text: /Leave it/ })
+  await $.ui.press({ plugin: 'ontology-observer', key: leave!.key!, requestId: 'ontology', surface: 'desktop' })
+  await ui.unmount()
+
+  file.text += JSON.stringify(check('2026-11-04T13:00:00-0500', 'failed', 2)) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await again.find({ type: 'Text', text: /acceptance check fails/ })).toBeDefined()
+  expect(await again.find({ type: 'Text', text: /AssertionError: no date/ })).toBeDefined()
+  await again.unmount()
+})
+
+test('a check that passed only in the worktree never asks to change the index', async ($, on) => {
+  const status: string[] = []
+  const submitted: string[] = []
+  const rec = { ts: '2026-11-04T12:00:00-0500', mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: true, message: '', review: 'not_required',
+    verification: [{ domain: 'demo', rule: 'An Order has a date.', status: 'worktree_only', command: ['pytest', '-q'], exit: 0, output: '/repo/.claude/ontology-state.evidence/1.log' }] }
+  const file = { text: '' }
+  engine(on, status, file, ONTOLOGY, submitted)
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  file.text = JSON.stringify(rec) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const b = await ui.find({ type: 'Button', text: /Verify An Order has a date/ })
+  await $.ui.press({ plugin: 'ontology-observer', key: b!.key!, requestId: 'ontology', surface: 'desktop' })
+  const text = submitted.at(-1) ?? ''
+  expect(text).toMatch(/Leave the index as it is/)
+  expect(text).not.toMatch(/\bstage\b|git add/i)
+  await ui.unmount()
+})
+
 test('a log too large to read whole is named, not read', async ($, on) => {
   const status: string[] = []
   const log = '/repo/.claude/ontology-state.evidence/1.log'

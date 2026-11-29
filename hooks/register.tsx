@@ -630,7 +630,7 @@ function verifyPrompt(doms: Domain[], v: Verification, dir: string | null): stri
   const where = `ontology/${rule.file}`
   const run = runLine(v, dir)
   if (v.status === 'stale') return `The evidence for the rule "${text}" (${where}) is stale: the repo changed after ${argv(v.command)} last ran. ${run}`
-  if (v.status === 'worktree_only') return `The rule "${text}" (${where}) passed in the worktree, but what is staged was never checked. Stage everything the check depends on, then ${run.charAt(0).toLowerCase()}${run.slice(1)}`
+  if (v.status === 'worktree_only') return `The rule "${text}" (${where}) passed in the worktree, but what is staged was never checked: acceptance commands run the worktree, never the index. Leave the index as it is. If the staged files differ from the worktree, say which ones and whether the rule could depend on them; otherwise the worktree pass is the evidence there is.`
   return `The rule "${text}" (${where}) has no recorded acceptance check.${rule.gate ? ` Its gate is ${plain(rule.gate)}.` : ' It has no gate: nothing in the code enforces it.'} Choose the test command that checks this rule (write it first if there is none), then ${run.charAt(0).toLowerCase()}${run.slice(1)}`
 }
 
@@ -653,7 +653,8 @@ function evidenceIssues(list: StateRecord[], doms: Domain[], logs: Record<string
       [rule],
       named.flatMap(e => disagreementsFor(doms, e))
     )
-    return { id: `check:${hash(v.domain + v.rule)}`, level: failed ? 'error' : 'warning', title, note: `ran: ${cmd}`, output: failed ? output : undefined, rules: [rule], fix, explore } as Issue
+    // The log path names the run, so leaving one run's card does not hide a later run's.
+    return { id: `check:${hash(v.domain + v.rule + (v.output ?? ''))}`, level: failed ? 'error' : 'warning', title, note: `ran: ${cmd}`, output: failed ? output : undefined, rules: [rule], fix, explore } as Issue
   })
 }
 
