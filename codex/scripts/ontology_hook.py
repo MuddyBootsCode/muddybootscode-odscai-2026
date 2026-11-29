@@ -17,6 +17,7 @@ sys.path.insert(0, str(SCRIPTS))
 from ontology_lib import find_repo_root, load_all
 from ontology_evidence import statuses
 from ontology_check import ComparisonError
+from ontology_state import prepare_default_state
 
 
 def run(root: Path, env: dict, script: str, *args: str) -> tuple[int, str]:
@@ -56,9 +57,9 @@ def handle(payload: dict) -> dict:
     root = find_repo_root(Path(cwd))
     if not (root / "ontology").is_dir():
         return {}
+    if "ONTOLOGY_STATE" not in os.environ:
+        os.environ["ONTOLOGY_STATE"] = str(prepare_default_state(root))
     env = {**os.environ}
-    env.setdefault("ONTOLOGY_STATE", str(root / ".codex/ontology-state.jsonl"))
-    os.environ.setdefault("ONTOLOGY_STATE", env["ONTOLOGY_STATE"])
     repeated = payload.get("stop_hook_active") is True
 
     code, validation = run(root, env, "ontology_check.py", "--validate")

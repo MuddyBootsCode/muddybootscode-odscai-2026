@@ -44,7 +44,7 @@ python3 <shared-skill>/scripts/ontology_query.py scope
 ```
 
 For manual checks set `ONTOLOGY_STATE` to the target repository's
-`.codex/ontology-state.jsonl` using an absolute path. The Codex hook adapter sets
+`.local/ontology/ontology-state.jsonl` using an absolute path. The Codex hook adapter sets
 this automatically. The shared engine otherwise defaults to Claude's state path.
 Do not run the shared `scripts/install.sh` in Codex: it installs Claude hooks.
 The Codex plugin bundles its own hooks; installation does not mean they are trusted.
@@ -94,7 +94,7 @@ the change. Hooks are local feedback, can be disabled, and do not replace CI.
 The shared checker detects ontology structure and change signals. It does not
 automatically execute every test named in `[gate: ...]`. Report actual tests and
 their results separately. The Claude `/ontology` pane is not part of this plugin;
-Codex findings appear as warnings and in `.codex/ontology-state.jsonl`.
+Codex findings appear as warnings and in `.local/ontology/ontology-state.jsonl`.
 For visible monitoring, run `<plugin-root>/codex/scripts/ontology_observer.py` with
 `--root <target-root> --open` and the same `--state` override as other checks.
 See `<plugin-root>/codex/README.md` for `ontology/checks.json`: configure exact rule

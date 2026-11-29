@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.request
 import urllib.error
 
@@ -125,3 +126,28 @@ class Observer(Repo):
             if not self.row()['running']: break
             time.sleep(.05)
         else: self.fail('check did not finish')
+
+    def test_default_state_matches_the_hook(self):
+        seen = []
+        def stop(root, port):
+            seen.append(os.environ['ONTOLOGY_STATE'])
+            raise SystemExit
+        env = {k: v for k, v in os.environ.items() if k != 'ONTOLOGY_STATE'}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(self.module, 'make_server', stop), \
+                mock.patch.object(sys, 'argv', ['observer', '--root', str(self.root)]), \
+                self.assertRaises(SystemExit):
+            self.module.main()
+        self.assertEqual(seen, [str(self.root.resolve() / '.local/ontology/ontology-state.jsonl')])
+
+    def test_default_state_brings_in_earlier_evidence_before_any_hook(self):
+        self.write('.codex/ontology-state.evidence/1-a.log', 'earlier failure\n')
+        env = {k: v for k, v in os.environ.items() if k != 'ONTOLOGY_STATE'}
+        def stop(root, port): raise SystemExit
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(self.module, 'make_server', stop), \
+                mock.patch.object(sys, 'argv', ['observer', '--root', str(self.root)]), \
+                self.assertRaises(SystemExit):
+            self.module.main()
+        self.assertFalse((self.root / '.codex').exists())
+        self.assertTrue((self.root / '.local/ontology/ontology-state.evidence/1-a.log').is_file())

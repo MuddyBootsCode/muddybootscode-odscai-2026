@@ -40,7 +40,7 @@ how many are open. No question is required when the decision is already establis
 ## Execute an acceptance check
 
 Resolve the scripts from the installed skill; run from the target repository root.
-Set ONTOLOGY_STATE to the absolute `.codex/ontology-state.jsonl` path in Codex.
+Set ONTOLOGY_STATE to the absolute `.local/ontology/ontology-state.jsonl` path in Codex.
 
 ```bash
 python3 <scripts>/ontology_verify.py --rule 'unique invariant text' -- python3 -m pytest tests/test_identity.py -q
