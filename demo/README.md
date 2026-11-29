@@ -9,7 +9,7 @@ them live, then breaks things.
 |---|---|
 | `reset.sh` | Materialize `land-title/` as a fresh git repo at `~/Projects/land-title`. Run before every rehearsal and before the talk. |
 | `selftest.sh` | Replay every step that does not need Claude, in a scratch copy with its own Neo4j on ports 7484/7697. Run the night before. |
-| `INTERVIEW.md` | Your answers to the skill's five interview questions. |
+| `INTERVIEW.md` | Your answers to the three interview questions in P1. |
 | `PROMPTS.md` | The prompts to paste, with what should happen after each. |
 | `OFFLINE.md` | The terminal-only TDD piece, for when the network is gone. |
 | `reference/land-title.md` | The ontology a good interview produces. The safety net. |
@@ -41,7 +41,7 @@ shows a pane, empty is fine). The install line is in the top-level README.
 
 2. **Run the skill.** Open `~/Projects/land-title` in the desktop app and paste
    P1 from `PROMPTS.md`. It reads the schema and code, drafts the ontology, and
-   asks the five questions. Answer from `INTERVIEW.md`. It installs the hooks.
+   asks three questions. Answer from `INTERVIEW.md`. It installs the hooks.
    Open the pane with `/ontology`.
 
 3. **Break it.** P2: put the owner on the Well. Watch the per-edit check, the
