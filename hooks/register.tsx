@@ -22,6 +22,8 @@ const openGroups = atom({ plugin: 'ontology-observer', key: 'openGroups' } as co
 // The tail of each failed check's log, by the log's path: read once per refresh.
 const outputs = atom({ plugin: 'ontology-observer', key: 'outputs' } as const, {})
 const OUTPUT_TAIL = 1500
+// fs.read has no range: a log larger than this is named, not read.
+const LOG_READ_LIMIT = 256 * 1024
 // Where the checker's scripts are, relative to the root: a tracked copy first, else install.sh's
 // destination, else null when neither holds the runner.
 const scripts = atom({ plugin: 'ontology-observer', key: 'scripts' } as const, null)
@@ -721,14 +723,14 @@ async function refresh($: EngineInterface): Promise<void> {
   // A state record names its log by path, and the state file can come from anyone: read only a
   // regular file the evidence folder itself lists, never a link or a path elsewhere.
   const evidenceDir = `${root}/${EVIDENCE}`
-  const kept = new Set<string>()
+  const kept = new Map<string, number>()
   try {
     // A linked .claude or evidence folder would list files from wherever it points.
     const realDir = async (parent: string, name: string) =>
       (await $.fs.list(parent)).some(e => e.name === name && e.kind === 'dir' && !e.isLink)
     if (await realDir(root, '.claude') && await realDir(`${root}/.claude`, 'ontology-state.evidence')) {
       for (const entry of await $.fs.list(evidenceDir)) {
-        if (entry.kind === 'file' && !entry.isLink) kept.add(`${evidenceDir}/${entry.name}`)
+        if (entry.kind === 'file' && !entry.isLink) kept.set(`${evidenceDir}/${entry.name}`, entry.size)
       }
     }
   } catch {
@@ -736,6 +738,10 @@ async function refresh($: EngineInterface): Promise<void> {
   }
   for (const v of evidence(list)) {
     if (!v.output || !(v.status === 'failed' || couldNotRun(v)) || !kept.has(v.output)) continue
+    if ((kept.get(v.output) ?? 0) > LOG_READ_LIMIT) {
+      logs[v.output] = `[The log is ${Math.ceil(kept.get(v.output)! / 1024)} KiB, too large to show here. Read the end of ${v.output}.]`
+      continue
+    }
     try {
       const text = await $.fs.read(v.output)
       logs[v.output] = text.length > OUTPUT_TAIL ? '…' + text.slice(-OUTPUT_TAIL) : text

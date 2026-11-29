@@ -110,7 +110,7 @@ function engine(on: Parameters<Body>[1], status: string[], file: { text: string 
     if (e.path.endsWith('/.claude/ontology-state.evidence')) {
       // every log the test supplies in that folder; a name with "link" in it is a symlink
       return { value: Object.keys(logs).filter(k => k.startsWith(`${e.path}/`)).map(k => k.slice(e.path.length + 1))
-        .map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: name.includes('link') })) }
+        .map(name => ({ name, kind: name.includes('link') ? 'other' : 'file', size: logs[`${e.path}/${name}`]!.length, mtimeMs: 0, isLink: name.includes('link') })) }
     }
     if (ontology === null) throw new Error('ENOENT')
     return { value: [
@@ -634,6 +634,23 @@ test('a failed check shows only a log the evidence folder holds, never a path el
   }
   expect(submitted.length).toBe(4)
   expect(submitted.join('\n')).not.toMatch(/PRIVATE KEY/)
+  await ui.unmount()
+})
+
+test('a log too large to read whole is named, not read', async ($, on) => {
+  const status: string[] = []
+  const log = '/repo/.claude/ontology-state.evidence/1.log'
+  const rec = { ts: '2026-11-04T12:00:00-0500', mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+    verification: [{ domain: 'demo', rule: 'An Order has a date.', status: 'failed', command: ['pytest', '-q'], exit: 1, output: log }] }
+  const file = { text: '' }
+  engine(on, status, file, ONTOLOGY, [], { [log]: 'x'.repeat(300 * 1024) + 'LAST LINE' })
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  file.text = JSON.stringify(rec) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /too large to show here/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /LAST LINE/ })).toBeUndefined()
   await ui.unmount()
 })
 
