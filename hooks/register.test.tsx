@@ -737,6 +737,25 @@ test('a rule in a file named apart from its domain is found in that file', async
   await ui.unmount()
 })
 
+test('a check in the same second as the one an edit followed still clears the stale mark', async ($, on) => {
+  const status: string[] = []
+  const passed = (run: string) => ({ ts: '2026-11-04T13:00:00-0500', run, mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+    verification: [{ domain: 'demo', rule: 'Every Item has a price.', status: 'passed', command: ['pytest', '-q'], exit: 0, output: '/repo/.claude/ontology-state.evidence/2.log' }] })
+  const file = { text: '' }
+  engine(on, status, file, ONTOLOGY)
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  file.text = JSON.stringify(passed('a1')) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  await $.classic.PostToolUse({ tool_name: 'Bash', tool_input: { command: 'make' }, tool_response: {}, tool_use_id: 't1' })
+  // the next check lands within the same second, so only its run id is new
+  file.text += JSON.stringify(passed('b2')) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^✓ Every Item has a price/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('a pass recorded before this session is stale until this session\'s first check', async ($, on) => {
   const status: string[] = []
   const passed = (ts: string) => ({ ts, mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],

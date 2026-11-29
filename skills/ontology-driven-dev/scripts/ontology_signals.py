@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 LANG_BY_EXT = {".ts": "ts", ".tsx": "ts", ".js": "ts", ".mjs": "ts", ".py": "py"}
@@ -315,7 +316,8 @@ def state_path(root: Path) -> Path:
 
 def record_state(root: Path, entry: dict) -> None:
     """Append one JSON line. Never fails the check."""
-    entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **entry}
+    # ts has one-second resolution; run tells apart two checks in the same second.
+    entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "run": uuid.uuid4().hex, **entry}
     try:
         p = state_path(root)
         p.parent.mkdir(parents=True, exist_ok=True)

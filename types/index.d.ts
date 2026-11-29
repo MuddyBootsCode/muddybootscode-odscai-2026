@@ -35,6 +35,8 @@ export type Verification = {
 
 export type StateRecord = {
   ts: string
+  /** Unique per record; absent in records from before it was added. */
+  run?: string
   mode: 'validate' | 'touched' | 'changed' | string
   exit: number
   tier?: string

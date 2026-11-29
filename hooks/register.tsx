@@ -30,7 +30,7 @@ const scripts = atom({ plugin: 'ontology-observer', key: 'scripts' } as const, n
 const SCRIPT_DIRS = ['ontology/scripts', '.claude/skills/ontology-driven-dev/scripts']
 const RUNNER = 'ontology_verify.py'
 // The end-of-turn check that was newest when this session last changed a file, by its
-// timestamp. While it is still the newest, the fingerprint has moved and no check has looked
+// run id. While it is still the newest, the fingerprint has moved and no check has looked
 // since: passes are stale. The per-edit check writes no record for an ungoverned or ontology
 // file, and none at all for a shell command, so the pane keeps this mark itself.
 const editMark = atom({ plugin: 'ontology-observer', key: 'editMark' } as const, null)
@@ -551,10 +551,11 @@ function issues(list: StateRecord[], doms: Domain[], logs: Record<string, string
 
 // Each rule's recorded acceptance check, as the newest end-of-turn or commit check saw it. An
 // edit since then changed the fingerprint, so a pass it reported is stale until the next check.
-// The newest end-of-turn check's timestamp, or '' before any: an identity the pane keeps
-// across the window it retains, where a count would not.
+// The newest end-of-turn check's run id (its timestamp in older records), or '' before any:
+// an identity the pane keeps across the window it retains, where a count would not.
 function lastCheck(list: StateRecord[]): string {
-  return [...list].reverse().find(r => r.mode === 'changed')?.ts ?? ''
+  const r = [...list].reverse().find(r => r.mode === 'changed')
+  return r ? r.run ?? r.ts : ''
 }
 
 function evidence(list: StateRecord[], mark: string | null = null): Verification[] {

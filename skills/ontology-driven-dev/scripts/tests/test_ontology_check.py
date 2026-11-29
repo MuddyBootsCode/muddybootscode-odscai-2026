@@ -319,6 +319,14 @@ class StateRecord(Repo):
         self.assertEqual(rec["files"], [])
         self.assertFalse(rec["staged"])
 
+    def test_checks_in_the_same_second_have_distinct_run_ids(self):
+        # ts has one-second resolution; the pane tells checks apart by run.
+        for _ in range(2):
+            self.assertEqual(check(self.root, "--changed", "--stop").returncode, 0)
+        runs = [rec["run"] for rec in state(self.root)]
+        self.assertEqual(len(runs), 2)
+        self.assertEqual(len(set(runs)), 2)
+
     def test_ungoverned_change_still_records(self):
         self.write("README.md", "changed\n")
         r = check(self.root, "--changed", "--staged")
