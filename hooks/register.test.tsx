@@ -103,7 +103,12 @@ function engine(on: Parameters<Body>[1], status: string[], file: { text: string 
     expect(e.path).toBe('/repo/.claude/ontology-state.jsonl')
     return { value: file.text !== null }
   })
-  on('fs.list', () => {
+  on('fs.list', (_, e) => {
+    if (e.path.endsWith('/.claude/ontology-state.evidence')) {
+      // every log the test supplies in that folder; a name with "link" in it is a symlink
+      return { value: Object.keys(logs).filter(k => k.startsWith(`${e.path}/`)).map(k => k.slice(e.path.length + 1))
+        .map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: name.includes('link') })) }
+    }
     if (ontology === null) throw new Error('ENOENT')
     return { value: [
       { name: 'README.md', kind: 'file', size: 1, mtimeMs: 0, isLink: false },
@@ -590,6 +595,63 @@ test('verify prompts name the rule\'s domain, so the same wording in two domains
   const b = await ui.find({ type: 'Button', text: /Verify An Order has a date/ })
   await $.ui.press({ plugin: 'ontology-observer', key: b!.key!, requestId: 'ontology', surface: 'desktop' })
   expect(submitted.at(-1)).toContain("--rule 'An Order has a date.' --domain billing -- pytest -q")
+  await ui.unmount()
+})
+
+test('a failed check shows only a log the evidence folder holds, never a path elsewhere or a link', async ($, on) => {
+  const status: string[] = []
+  const submitted: string[] = []
+  const failed = (rule: string, output: string) => ({ domain: 'demo', rule, status: 'failed', command: ['pytest', '-q'], exit: 1, output })
+  const rec = { ts: '2026-11-04T12:00:00-0500', mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+    verification: [
+      failed('An Order has a date.', '/Users/me/.ssh/id_rsa'),
+      failed('Every Item has a price.', '/repo/.claude/ontology-state.evidence/../../secrets.env'),
+      failed('Start is before end.', '/repo/.claude/ontology-state.evidence/link.log'),
+      failed('An Order is larger than any Item in it.', '/repo/.claude/ontology-state.evidence/1.log'),
+    ] }
+  const logs = {
+    '/Users/me/.ssh/id_rsa': 'PRIVATE KEY one',
+    '/repo/.claude/ontology-state.evidence/../../secrets.env': 'PRIVATE KEY two',
+    '/repo/.claude/ontology-state.evidence/link.log': 'PRIVATE KEY three',
+    '/repo/.claude/ontology-state.evidence/1.log': 'AssertionError: real output',
+  }
+  const file = { text: '' }
+  engine(on, status, file, ONTOLOGY, submitted, logs)
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  file.text = JSON.stringify(rec) + '\n'
+  await $.classic.Stop({ stop_hook_active: false })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /AssertionError: real output/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /PRIVATE KEY/ })).toBeUndefined()
+  for (const button of await ui.findAll({ type: 'Button', text: /Fix it/ })) {
+    await $.ui.press({ plugin: 'ontology-observer', key: button.key!, requestId: 'ontology', surface: 'desktop' })
+    await $.turn.complete({ reason: 'answer', answer: 'done', durationMs: 1, isAborted: false, turnId: button.key! })
+  }
+  expect(submitted.length).toBe(4)
+  expect(submitted.join('\n')).not.toMatch(/PRIVATE KEY/)
+  await ui.unmount()
+})
+
+test('a rule in a file named apart from its domain is found in that file', async ($, on) => {
+  const status: string[] = []
+  const submitted: string[] = []
+  const rec = { ts: '2026-11-04T12:00:00-0500', mode: 'changed', exit: 0, tier: 'none', files: [], domains: [],
+    ontology_changed: false, skip: null, base: null, staged: false, message: '', review: 'not_required',
+    verification: [{ domain: 'orders', rule: 'An Order is larger than any Item in it.', status: 'not_run' }] }
+  const file = { text: JSON.stringify(rec) + '\n' }
+  // demo.md declares domain: orders in its front matter
+  engine(on, status, file, ONTOLOGY.replace('domain: demo', 'domain: orders'), submitted)
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const b = await ui.find({ type: 'Button', text: /Verify An Order is larger/ })
+  await $.ui.press({ plugin: 'ontology-observer', key: b!.key!, requestId: 'ontology', surface: 'desktop' })
+  const text = submitted.at(-1) ?? ''
+  expect(text).toContain('ontology/demo.md')
+  expect(text).not.toContain('ontology/orders.md')
+  expect(text).toMatch(/Its gate is/)
   await ui.unmount()
 })
 

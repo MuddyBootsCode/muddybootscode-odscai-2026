@@ -5,6 +5,8 @@ import type { Domain, Invariant, Pressed, Relationship, Signal, StateFile, State
 
 const PANE = 'ontology'
 const STATE = '.claude/ontology-state.jsonl'
+// The runner writes each check's log here; the pane reads no log from anywhere else.
+const EVIDENCE = '.claude/ontology-state.evidence'
 const ONTOLOGY_DIR = 'ontology'
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit'])
 // A shell command can change any file too; the checker's hooks do not run for it.
@@ -467,9 +469,9 @@ function gateIssues(files: StateFile[], doms: Domain[], blocked: boolean): Issue
     f.signals.filter(s => s.kind === 'gate-file' && s.invariant).map(s => {
       const text = plain(s.invariant!)
       const domain = f.domains[0]
-      const where = domain ? `ontology/${domain}.md` : 'the ontology'
+      const where = domain ? `ontology/${fileOf(doms, domain)}` : 'the ontology'
       const stored = doms.flatMap(d => d.invariants.map(i => ({ ...i, file: d.file }))).find(i => plain(i.text) === text)
-      const rule: Rule = stored ?? { text, gate: s.gate ?? base(f.path), file: domain ? `${domain}.md` : '' }
+      const rule: Rule = stored ?? { text, gate: s.gate ?? base(f.path), file: domain ? fileOf(doms, domain) : '' }
       const named = doms.flatMap(d => Object.keys(d.entities).filter(e => mentions(text, e)))
       const place = gatePlace(f.path, s)
       const fullPlace = f.path + place.slice(base(f.path).length)
@@ -583,9 +585,14 @@ function couldNotRun(v: Verification): boolean {
   return v.status === 'unavailable' || v.status === 'interrupted'
 }
 
+// The file a domain lives in: front matter can name a domain other than its file, so look it up.
+function fileOf(doms: Domain[], domain: string): string {
+  return doms.find(d => d.domain === domain)?.file ?? `${domain}.md`
+}
+
 // The rule as the ontology file states it, or just its text when the file is not readable.
 function ruleOf(doms: Domain[], v: Verification): Rule {
-  const file = `${v.domain}.md`
+  const file = fileOf(doms, v.domain)
   const stored = doms.find(d => d.file === file)?.invariants.find(i => plain(i.text) === plain(v.rule))
   return stored ? { ...stored, file } : { text: v.rule, gate: null, file }
 }
@@ -618,7 +625,7 @@ function runLine(v: Verification, dir: string | null): string {
 function verifyPrompt(doms: Domain[], v: Verification, dir: string | null): string {
   const rule = ruleOf(doms, v)
   const text = plain(v.rule)
-  const where = `ontology/${v.domain}.md`
+  const where = `ontology/${rule.file}`
   const run = runLine(v, dir)
   if (v.status === 'stale') return `The evidence for the rule "${text}" (${where}) is stale: the repo changed after ${argv(v.command)} last ran. ${run}`
   if (v.status === 'worktree_only') return `The rule "${text}" (${where}) passed in the worktree, but what is staged was never checked. Stage everything the check depends on, then ${run.charAt(0).toLowerCase()}${run.slice(1)}`
@@ -630,7 +637,7 @@ function evidenceIssues(list: StateRecord[], doms: Domain[], logs: Record<string
   return evidence(list, mark).filter(v => v.status === 'failed' || couldNotRun(v)).map(v => {
     const rule = ruleOf(doms, v)
     const text = plain(v.rule)
-    const where = `ontology/${v.domain}.md`
+    const where = `ontology/${rule.file}`
     const cmd = argv(v.command)
     const output = v.output ? logs[v.output]?.trim() : undefined
     const named = Object.keys(doms.find(d => d.file === rule.file)?.entities ?? {}).filter(e => mentions(text, e))
@@ -711,8 +718,19 @@ async function refresh($: EngineInterface): Promise<void> {
     }
   }
   const logs: Record<string, string> = {}
+  // A state record names its log by path, and the state file can come from anyone: read only a
+  // regular file the evidence folder itself lists, never a link or a path elsewhere.
+  const evidenceDir = `${root}/${EVIDENCE}`
+  const kept = new Set<string>()
+  try {
+    for (const entry of await $.fs.list(evidenceDir)) {
+      if (entry.kind === 'file' && !entry.isLink) kept.add(`${evidenceDir}/${entry.name}`)
+    }
+  } catch {
+    // no evidence folder: no log to show
+  }
   for (const v of evidence(list)) {
-    if (!v.output || !(v.status === 'failed' || couldNotRun(v))) continue
+    if (!v.output || !(v.status === 'failed' || couldNotRun(v)) || !kept.has(v.output)) continue
     try {
       const text = await $.fs.read(v.output)
       logs[v.output] = text.length > OUTPUT_TAIL ? '…' + text.slice(-OUTPUT_TAIL) : text
